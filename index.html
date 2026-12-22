@@ -56,7 +56,7 @@ main{max-width:1000px;margin:0 auto;padding:12px 16px 120px}
 .item b{font-size:19px}
 .item small{display:block;color:var(--mute);font-family:Barlow,system-ui,sans-serif;font-size:14px;font-weight:400;margin-top:3px}
 .tag{display:inline-block;font:700 13px "Barlow Semi Condensed",sans-serif;padding:2px 7px;border-radius:6px;background:var(--forest);color:var(--forest-ink);margin-right:6px;vertical-align:2px}
-.tag.AM{background:#7a4b12}.tag.AD{background:#2e5d84}.tag.MART{background:var(--paint);color:var(--paint-ink)}.tag.MATR{background:#6b4fa3}
+.tag.AM{background:#7a4b12}.tag.AD{background:#2e5d84}.tag.MART{background:var(--paint);color:var(--paint-ink)}.tag.MATR{background:#6b4fa3}.tag.CONF{background:#2f6b4f}
 .newa>button:last-child:nth-child(odd){grid-column:1/-1}
 button.numb{width:100%;margin-top:10px;display:flex;justify-content:space-between;align-items:center;background:var(--card);border:2px solid var(--forest);min-height:56px;font-size:18px}
 button.numb b{font:700 30px/1 "Barlow Semi Condensed",sans-serif;margin-left:6px}
@@ -161,11 +161,15 @@ const TIPI={
  AD:{nome:'Area dimostrativa',cats:[['T','Matricine']]},
  AM:{nome:'Area modello',cats:[['pol','Polloni'],['ps','P. singola']],stato:true},
  MART:{nome:'Martellata',cats:[['m','Piante al taglio']]},
- MATR:{nome:'Matricinatura',cats:[['m','Piante rilasciate']]}};
+ MATR:{nome:'Matricinatura',cats:[['m','Piante rilasciate']]},
+ CONF:{nome:'Piante di confine',cats:[['c','Pianta di confine']]}};
 /* martellata e matricinatura: si segnano sul lotto intero (superficie del lotto, niente pendenza) */
-const LOTTO=t=>t==='MART'||t==='MATR';
+const LOTTO=t=>t==='MART'||t==='MATR'||t==='CONF';
+/* piante di confine del lotto: sempre numerate; ogni pianta puo' essere di vertice (v) e/o ad invecchiamento indefinito (i) */
+const isConf=t=>t==='CONF';
+const segni=p=>(p.v?' V':'')+(p.i?' IND':'');
 /* martellata / matricinatura numerata: ogni pianta ha il suo numero progressivo (a.piante=[{id,k,sp,c,d}]); i conteggi a.cnt restano allineati */
-const numerata=a=>LOTTO(a.tipo)&&!!a.numerata&&a.numerata!=='0';
+const numerata=a=>LOTTO(a.tipo)&&(isConf(a.tipo)||!!a.numerata&&a.numerata!=='0');
 function proxNum(L,tipo){let mx=0;for(const x of areeDi(L))if(x.tipo===tipo)for(const p of x.piante||[]){const v=parseInt(p.k);if(v>mx)mx=v}return mx+1}
 function numUso(L,tipo,k,exclId){for(const x of areeDi(L))if(x.tipo===tipo)for(const p of x.piante||[])if(p.id!==exclId&&String(p.k)===String(k))return{a:x,p};return null}
 function prox(a){const L=S.lav[a.lav];return a.prox!=null&&a.prox!==''?+a.prox:proxNum(L,a.tipo)}
@@ -283,7 +287,7 @@ function spObj(L,sp){return spList(L).find(x=>x.nome===sp)}
 function tavSp(L,sp){const g=gruppoDi(L,sp);if(PRINC.includes(g)){const o=spObj(L,sp);return o&&VOL[o.tavola]?o.tavola:null}return tavolaDi(g,L.governo)}
 function senzaTav(L,sps){return sps.filter(sp=>PRINC.includes(gruppoDi(L,sp))&&!tavSp(L,sp))}
 function tavSelect(L,sp,extra=''){const t=tavSp(L,sp);return`<select data-tsp="${esc(sp)}" aria-label="Tavola di cubatura per ${esc(sp)}" ${extra}><option value="">Scegli la tavola…</option>${TAV_SCELTA.map(k=>`<option value="${k}"${t===k?' selected':''}>${TAV_NOME[k]}</option>`).join('')}</select>`}
-function bannerTav(a,L){const used=[...new Set(Object.keys(a.cnt||{}).concat(U.sp?[U.sp]:[]))];const m=senzaTav(L,used);if(!m.length)return'';
+function bannerTav(a,L){if(isConf(a.tipo))return'';const used=[...new Set(Object.keys(a.cnt||{}).concat(U.sp?[U.sp]:[]))];const m=senzaTav(L,used);if(!m.length)return'';
  return`<div class="card" style="margin-top:10px;border-color:var(--paint)"><p><b>Scegli la tavola di cubatura</b>: senza tavola non si cuba.</p>${m.map(sp=>`<label style="margin-top:6px">${esc(sp)}${tavSelect(L,sp)}</label>`).join('')}</div>`}
 function vMotivo(a,L){return senzaTav(L,Object.keys(a.cnt||{})).length?'V: scegli tavola':'V: manca curva'}
 function tavSheet(sp){const L=S.lav[U.l]||S.lav[(S.area[U.a]||{}).lav];
@@ -374,7 +378,7 @@ function hStrana(h,d,e){if(e!=null)return Math.abs(h-e)>Math.max(3,0.35*e);const
 function altAnomale(a,L){const out=[];for(const h of a.alt||[]){const e=hAttesa(L,h.sp,h.d,h.id);if(hStrana(h.h,h.d,e))out.push({...h,e})}return out}
 /* controlli sui dati dell'area */
 function controlli(a,L){const out=[];const s=stats(a);
- if(LOTTO(a.tipo)){if(!s.sup)out.push({t:'Manca la superficie: mettila nei dati del lavoro (lotto) o nei dati di quest\'area',tab:'dati'})}
+ if(LOTTO(a.tipo)){if(!s.sup&&!isConf(a.tipo))out.push({t:'Manca la superficie: mettila nei dati del lavoro (lotto) o nei dati di quest\'area',tab:'dati'})}
  else{if(!supReale(a,L))out.push({t:'Manca il raggio (o la superficie)',tab:'dati'});if(noPend(a))out.push({t:'Manca la pendenza',tab:'dati'})}
  const cp=a.cepp||{};if((a.tipo==='ADS'||a.tipo==='AM')&&L.governo!=='fustaia'&&(s.cat.pol||{}).N>=5&&!(cp.p||cp.a))out.push({t:`Hai contato ${s.cat.pol.N} polloni ma le ceppaie sono a zero`,tab:'conta'});
  const sog=num(L.soglia)??5;const ca=clsA(a,L);const tol=ca===5?2.5:ca===2?1:0.5;const sotto=cntRows(a).filter(r=>r.d<sog-tol);
@@ -456,19 +460,38 @@ function pacchetto(L){
    conteggi:Object.entries(tot).map(([k,n])=>{const[sp,d]=k.split('|');return{specie:sp,d:+d,n,incerto:false,nota:''}})};
   if(pm.some(numerata))skill.piedilista_matricine.piante_numerate=numL(pm)}
  const pt=by('MART');
- if(pt.length){skill.martellata_piante_al_taglio={nota:'Nessun modello Excel nella skill per la martellata delle piante al taglio: chiedere a Claude come impaginarla.',superficie_ha:num(L.superficie_ha),curve:{principale:cv(L,'principale'),altre:cv(L,'altre'),conifere:cv(L,'conifere')},
-  provvigione_m3ha:provv(L)?+provv(L).v.toFixed(1):null,provvigione_fonte:provv(L)?provv(L).src:null,ripresa_massima_pct:num(L.ripresa_max),
-  aree:pt.map(a=>({nome:'Martellata '+a.n,data:dmy(a.data),classe_cm:clsA(a,L),...(()=>{const r=ripMart(a,L);return r&&r.pc!=null?{volume_m3ha:+r.vha.toFixed(2),ripresa_pct:+r.pc.toFixed(1)}:{}})(),...(numerata(a)?{piante_numerate:numL([a])}:{}),conteggi:cntRows(a).map(r=>({specie:r.sp,d:r.d,n:r.n,tavola:tavolaDi(gruppoDi(L,r.sp),L.governo)}))}))};note.push('Martellata delle piante al taglio: non c\'è un modello Excel nella skill.')}
+ /* martellata: JSON di compila_martellata.py della skill (piedilista generico sempre, numerato se le piante sono numerate) */
+ if(pt.length){const sps=specieIn(pt);const ct=colTavole(L,sps,['C','E'],'D');const tv={};
+  for(const t of ct.tavole)if(['C','D','E'].includes(t.col))tv[t.col]={nome:t.nome,tavola:t.tavola,curva:t.curva||null};
+  const fuori=sps.filter(sp=>!['C','D','E'].includes(ct.map[sp]));
+  if(fuori.length)note.push('Martellata: '+fuori.join(', ')+' senza colonna di tavola nel piedilista generico (C e E specie principali, D altre latifoglie): conifere o terza tavola principale, da sistemare in ufficio.');
+  if(Object.values(tv).some(t=>!t.tavola))note.push('Martellata: manca la tavola di cubatura per '+Object.values(tv).filter(t=>!t.tavola).map(t=>t.nome).join(', ')+'.');
+  const conNum=pt.some(numerata);if(conNum&&pt.some(a=>!numerata(a)))note.push('Martellata: alcune aree sono numerate e altre no: nel JSON ci sono solo le piante numerate, aggiungere in ufficio i conteggi delle altre.');
+  const tot={};for(const a of pt)for(const r of cntRows(a)){const k=r.sp+'|'+r.d;tot[k]=(tot[k]||0)+r.n}
+  clsT(pt);if(!cv(L,'principale'))note.push('Martellata: manca la curva ipsometrica del lavoro: senza, la skill non calcola i volumi del piedilista generico.');
+  skill.martellata={script:'compila_martellata.py',comune:L.comune||'',localita:L.localita||'',pf:L.pf||'',superficie_ha:num(L.superficie_ha),classe:5,
+   curva:cv(L,'principale'),tavole:tv,specie:sps.filter(sp=>!fuori.includes(sp)).map(sp=>({nome:sp,tavola:ct.map[sp]})),
+   ...(conNum?{piante_numerate:numL(pt.filter(numerata)).map(p=>({numero:p.numero,specie:p.specie,d:p.d,nota:''}))}:{conteggi:Object.entries(tot).map(([k,n])=>{const[sp,d]=k.split('|');return{specie:sp,d:+d,n,nota:''}})}),
+   intestazione_numerato:null,firma:null,
+   info:{provvigione_m3ha:provv(L)?+provv(L).v.toFixed(1):null,provvigione_fonte:provv(L)?provv(L).src:null,ripresa_massima_pct:num(L.ripresa_max),
+    aree:pt.map(a=>({nome:'Martellata '+a.n,data:dmy(a.data),classe_cm:clsA(a,L),numerata:numerata(a),...(()=>{const r=ripMart(a,L);return r&&r.pc!=null?{volume_m3ha:+r.vha.toFixed(2),ripresa_pct:+r.pc.toFixed(1)}:{}})()}))}}}
+ const cf=by('CONF');
+ if(cf.length){const pp=cf.flatMap(a=>(a.piante||[]).map(p=>({numero:p.k,specie:p.sp,d:p.d,vertice:!!p.v,ind:!!p.i,nota:''}))).sort((x,y)=>x.numero-y.numero);
+  skill.piante_confine={script:'compila_confine.py',pf:L.pf||'',comune:L.comune||'',localita:L.localita||'',firma:null,piante:pp};
+  const ks=pp.map(p=>String(p.numero));const dop=[...new Set(ks.filter((k,i)=>ks.indexOf(k)!==i))];if(dop.length)note.push('Piante di confine: numeri ripetuti '+dop.join(', ')+'.')}
  const am=by('AM');
  if(am.length){const sps=specieIn(am);const ct=colTavole(L,sps,['G','H'],'F');
   skill.aree_modello={script:'compila_area_modello.ps1',intervento:L.intervento||'',comune:L.comune||'',localita:L.localita||'',pf:L.pf||'',esposizione:L.esposizione||'',altitudine:num(L.altitudine),
    curva:cv(L,'principale'),tavole:ct.tavole,specie_tavola:ct.map,
    aree:am.map(a=>{const sp={};for(const r of cntRows(a)){const[c,st]=r.c.split('_');const arr=sp[r.sp]=sp[r.sp]||[];const t=c==='pol'?'POLL':'PSIN';let e=arr.find(x=>x[0]===r.d&&x[1]===t);if(!e){e=[r.d,t,0,0];arr.push(e)}e[st==='t'?3:2]+=r.n}
-    return{n:isFinite(+a.n)&&a.n!==''?+a.n:a.n,raggio:num(a.raggio),pendenza:num(a.pendenza),data:dmy(a.data),colore:a.colore||'',ceppaie:((a.cepp||{}).p||0)+((a.cepp||{}).a||0),specie:sp,note:a.note?[{testo:a.note}]:[]}})};
+    return{n:isFinite(+a.n)&&a.n!==''?+a.n:a.n,raggio:num(a.raggio),pendenza:num(a.pendenza),copertura:num(a.copertura),data:dmy(a.data),colore:a.colore||'',ceppaie:((a.cepp||{}).p||0)+((a.cepp||{}).a||0),specie:sp,note:a.note?[{testo:a.note}]:[]}})};
+  skill.aree_modello.riassuntiva_am={script:'compila_riassuntiva_am.py',comune:L.comune||'',pf:L.pf||'',superficie_ha:num(L.superficie_ha),coperture:am.filter(a=>num(a.copertura)!=null).map(a=>'AM'+a.n+'='+num(a.copertura)).join(',')};
+  skill.aree_modello.volumi_am={script:'compila_volumi_am.py',intervento:L.intervento||'',superficie_ha:num(L.superficie_ha),piano:L.piano||'',localita:L.localita||'',comune:L.comune||'',nota:'superficie forestale utile al taglio: proposta quella del lotto, da confermare'};
   if(!L.intervento)note.push('Aree modello: manca il tipo di intervento (diradamento o avviamento all\'altofusto).')}
+ if(L.firma)for(const k in skill)skill[k].firma=L.firma;
  if(!L.comune)note.push('Manca il comune.');
  return{app:'CALIPER',versione:1,esportato:new Date().toISOString(),
-  lavoro:{nome:L.nome,comune:L.comune||'',localita:L.localita||'',pf:L.pf||'',superficie_ha:num(L.superficie_ha),esposizione:L.esposizione||'',altitudine:num(L.altitudine),governo:L.governo,classe_cm:+L.classe||1,soglia_cm:num(L.soglia)??5,aree_omogenee:!!L.ao,intervento:L.intervento||'',
+  lavoro:{nome:L.nome,comune:L.comune||'',localita:L.localita||'',pf:L.pf||'',superficie_ha:num(L.superficie_ha),esposizione:L.esposizione||'',altitudine:num(L.altitudine),governo:L.governo,classe_cm:+L.classe||1,soglia_cm:num(L.soglia)??5,aree_omogenee:!!L.ao,intervento:L.intervento||'',piano:L.piano||'',firma:L.firma||'',
    specie:spList(L).map(s=>({nome:s.nome,gruppo:s.gruppo,tavola:tavSp(L,s.nome),tavola_scelta:PRINC.includes(s.gruppo)}))},
   curve_ipsometriche:{principale:cv(L,'principale'),altre:cv(L,'altre'),conifere:cv(L,'conifere'),formula:'h = a ln(d) + b'},
   altezze:aree.flatMap(a=>(a.alt||[]).map(h=>({area:a.tipo+' '+a.n,specie:h.sp,d:h.d,h:h.h}))),
@@ -476,7 +499,7 @@ function pacchetto(L){
   riepilogo:aree.map(a=>{const s=stats(a);return{area:a.tipo+' '+a.n,superficie_reale_m2:Math.round(supReale(a,S.lav[a.lav]||{})||0)||null,superficie_topografica_m2:s.sup?Math.round(s.sup):null,piante:s.N,diametro_medio_cm:s.N?+dMedio(s).toFixed(1):null,piante_ha:s.k?Math.round(s.N*s.k):null,G_m2_ha:s.k?+(s.G*s.k).toFixed(2):null,V_m3_ha:s.k&&!s.vMiss.size?+(s.V*s.k).toFixed(1):null,al_taglio:a.tipo==='AM'?s.Nt:undefined}})}}
 function csv(L){const rows=[['lavoro','area','specie','gruppo','categoria','classe_cm','n','numeri']];
  const cat={pol:'Polloni',ps:'Pianta singola',T:'Matricina',m:'Segnata',pol_p:'Polloni in piedi',pol_t:'Polloni al taglio',ps_p:'P. singola in piedi',ps_t:'P. singola al taglio'};
- for(const a of areeDi(L))for(const r of cntRows(a))rows.push([L.nome,a.tipo+' '+a.n,r.sp,GRUPPI[gruppoDi(L,r.sp)]||'',a.tipo==='MART'?'Al taglio':a.tipo==='MATR'?'Rilasciata':(cat[r.c]||r.c),r.d,r.n,(a.piante||[]).filter(p=>p.sp===r.sp&&p.c===r.c&&+p.d===r.d).map(p=>p.k).sort((x,y)=>x-y).join(' ')]);
+ for(const a of areeDi(L))for(const r of cntRows(a))rows.push([L.nome,a.tipo+' '+a.n,r.sp,GRUPPI[gruppoDi(L,r.sp)]||'',a.tipo==='MART'?'Al taglio':a.tipo==='MATR'?'Rilasciata':a.tipo==='CONF'?'Confine':(cat[r.c]||r.c),r.d,r.n,(a.piante||[]).filter(p=>p.sp===r.sp&&p.c===r.c&&+p.d===r.d).sort((x,y)=>x.k-y.k).map(p=>p.k+(p.v?'V':'')+(p.i?'IND':'')).join(' ')]);
  return rows.map(r=>r.map(x=>/[;"\n]/.test(String(x))?'"'+String(x).replace(/"/g,'""')+'"':x).join(';')).join('\n')}
 
 /* ---------- stato interfaccia ---------- */
@@ -519,8 +542,10 @@ function fLav(L){const s=(id,lab,val,typ='text',extra='')=>`<label>${lab}<input 
  ${s('l_mat','Matricine minime a ettaro, matricinatura (vuoto = nessun controllo)',L.mat_min,'text','inputmode="numeric" placeholder="es. 60"')}
  ${s('l_rip','Ripresa massima, % del volume: aree modello e martellate (vuoto = nessun controllo)',L.ripresa_max,'text','inputmode="decimal" placeholder="es. 30"')}
  <label>Aree omogenee nel bosco<select id="l_ao"><option value="">No</option><option value="1"${L.ao?' selected':''}>Sì</option></select></label>
- <label>Intervento (solo per le aree modello)<select id="l_int"><option value="">—</option>${['DIRADAMENTO',"AVVIAMENTO ALL'ALTOFUSTO"].map(x=>`<option${L.intervento===x?' selected':''}>${x}</option>`).join('')}</select></label></div>`}
-const LMAP={l_nome:'nome',l_comune:'comune',l_loc:'localita',l_pf:'pf',l_sup:'superficie_ha',l_alt:'altitudine',l_esp:'esposizione',l_gov:'governo',l_cls:'classe',l_sog:'soglia',l_ao:'ao',l_int:'intervento',l_mat:'mat_min',l_rip:'ripresa_max'};
+ <label>Intervento (solo per le aree modello)<select id="l_int"><option value="">—</option>${['DIRADAMENTO',"AVVIAMENTO ALL'ALTOFUSTO"].map(x=>`<option${L.intervento===x?' selected':''}>${x}</option>`).join('')}</select></label>
+ ${s('l_piano','Piano di assestamento (se c\'è: va nel titolo del riepilogo volumi AM)',L.piano)}
+ ${s('l_firma','Firma nel piè di pagina degli Excel (vuoto = nessun nome)',L.firma,'text','placeholder="es. Dott. For. Mario Rossi"')}</div>`}
+const LMAP={l_nome:'nome',l_comune:'comune',l_loc:'localita',l_pf:'pf',l_sup:'superficie_ha',l_alt:'altitudine',l_esp:'esposizione',l_gov:'governo',l_cls:'classe',l_sog:'soglia',l_ao:'ao',l_int:'intervento',l_mat:'mat_min',l_rip:'ripresa_max',l_piano:'piano',l_firma:'firma'};
 function vNewL(){return head('Nuovo lavoro','',true)+`<main><div class="card" style="margin-bottom:14px"><p><b>Passo 1 di 2: i dati del bosco.</b> Compila quello che sai, tutto si può cambiare dopo.</p><p class="note">Passo 2, dopo "Crea lavoro": aggiungi le aree, scegliendo per ognuna il tipo:<br>${Object.entries(TIPI).map(([t,o])=>`<span class="tag ${t}">${t}</span>${o.nome}`).join(' · ')}.<br>Nello stesso lavoro puoi mescolare tipi diversi.</p></div>${fLav({governo:'ceduo',classe:1,soglia:5})}<p style="margin-top:16px"><button class="pri" id="mkL" style="width:100%;min-height:56px">Crea lavoro e scegli le aree</button></p></main>`}
 function curvaBox(L,cg,lab){
  const c=curva(L,cg);const cfg=(L.curve||{})[cg]||{};const pts=altezzeGrp(L,cg);const sug=suggerimenti(L,cg);
@@ -534,11 +559,11 @@ function vLav(){
  const L=S.lav[U.l];if(!L||L.del)return vHome();
  const ar=areeDi(L);const grps=[...new Set(spList(L).map(s=>curvaGrp(s.gruppo)))];
  const media=t=>{const xs=ar.filter(a=>a.tipo===t).map(stats).filter(s=>s.k);if(!xs.length)return null;const m=k=>xs.reduce((s,x)=>s+x[k]*x.k,0)/xs.length;return{D:xs.filter(x=>x.N).reduce((t,x)=>t+dMedio(x),0)/(xs.filter(x=>x.N).length||1),N:m('N'),G:m('G'),V:xs.some(x=>x.vMiss.size)?null:m('V'),Nt:m('Nt'),Vt:xs.some(x=>x.vMiss.size)?null:m('Vt'),n:xs.length}};
- const tipiPres=[...new Set(ar.map(a=>a.tipo))];
+ const tipiPres=[...new Set(ar.map(a=>a.tipo))].filter(t=>!isConf(t));
  return head(esc(L.nome),esc([L.comune,L.localita,L.pf?'PF '+L.pf:'',L.governo,(L.classe||1)+' cm'].filter(Boolean).join(' · ')),true)+`<main>
  <h2>Aree</h2>
  ${ar.length?`<div class="list">${ar.map(a=>{const s=stats(a);return`<button class="item" data-go-a="${esc(a.id)}"><span><b><span class="tag ${a.tipo}">${a.tipo}</span>${esc(TIPI[a.tipo].nome)} ${esc(a.n)}</b>
-  <small>${s.N} piante${s.N?` · Ø ${f(dMedio(s),1)} cm`:''}${s.k?` · ${f(s.N*s.k)} /ha · G ${f(s.G*s.k,1)} m²/ha`:' · manca la superficie'}${s.k&&!s.vMiss.size&&s.N?` · V ${f(s.V*s.k)} m³/ha`:''}${a.tipo==='AM'&&s.N?` · al taglio ${f(100*s.Nt/s.N,0)}%`:''}</small><small>${esc(dmy(a.data))}${+a.classe&&+a.classe!==(+L.classe||1)?' · classi '+a.classe+' cm':''}${(a.alt||[]).length?' · '+a.alt.length+' altezze':''}${(()=>{const r=matInfo(a,L);return r&&!r.noSup?` · matricine ${f(r.ha)}/ha ${r.ok?'<span class="ok">✓</span>':'<span class="warn">sotto il minimo</span>'}`:''})()}${(()=>{const r=ripMart(a,L);return r&&r.pc!=null?` · ripresa ${f(r.pc,1)}% ${r.ok?'<span class="ok">✓</span>':`<span class="warn">oltre il ${f(r.m,0)}%</span>`}`:''})()}${(()=>{const r=ripInfo(a,L);return r&&r.pc!=null?` · ripresa ${f(r.pc,1)}% V ${r.ok?'<span class="ok">✓</span>':`<span class="warn">oltre il ${f(r.m,0)}%</span>`}`:''})()}</small>${(()=>{const cs=controlli(a,L);return cs.length?`<small class="warn">⚠ ${cs.map(c=>esc(c.t)).join(' · ')}</small>`:''})()}</span><span aria-hidden="true">›</span></button>`}).join('')}</div>`:'<p class="note">Nessuna area: aggiungine una.</p>'}
+  <small>${isConf(a.tipo)?`${s.N} piante · ${(a.piante||[]).filter(p=>p.v).length} di vertice · ${(a.piante||[]).filter(p=>p.i).length} IND`:`${s.N} piante${s.N?` · Ø ${f(dMedio(s),1)} cm`:''}${s.k?` · ${f(s.N*s.k)} /ha · G ${f(s.G*s.k,1)} m²/ha`:' · manca la superficie'}${s.k&&!s.vMiss.size&&s.N?` · V ${f(s.V*s.k)} m³/ha`:''}`}${a.tipo==='AM'&&s.N?` · al taglio ${f(100*s.Nt/s.N,0)}%`:''}</small><small>${esc(dmy(a.data))}${+a.classe&&+a.classe!==(+L.classe||1)?' · classi '+a.classe+' cm':''}${(a.alt||[]).length?' · '+a.alt.length+' altezze':''}${(()=>{const r=matInfo(a,L);return r&&!r.noSup?` · matricine ${f(r.ha)}/ha ${r.ok?'<span class="ok">✓</span>':'<span class="warn">sotto il minimo</span>'}`:''})()}${(()=>{const r=ripMart(a,L);return r&&r.pc!=null?` · ripresa ${f(r.pc,1)}% ${r.ok?'<span class="ok">✓</span>':`<span class="warn">oltre il ${f(r.m,0)}%</span>`}`:''})()}${(()=>{const r=ripInfo(a,L);return r&&r.pc!=null?` · ripresa ${f(r.pc,1)}% V ${r.ok?'<span class="ok">✓</span>':`<span class="warn">oltre il ${f(r.m,0)}%</span>`}`:''})()}</small>${(()=>{const cs=controlli(a,L);return cs.length?`<small class="warn">⚠ ${cs.map(c=>esc(c.t)).join(' · ')}</small>`:''})()}</span><span aria-hidden="true">›</span></button>`}).join('')}</div>`:'<p class="note">Nessuna area: aggiungine una.</p>'}
  <div class="grid2 newa" style="margin-top:12px">${Object.entries(TIPI).map(([t,o])=>`<button data-new-a="${t}" style="min-height:56px"><span class="tag ${t}">${t}</span>${o.nome}</button>`).join('')}</div>
  ${tipiPres.length?`<h2>Riepilogo a ettaro</h2><div class="card scroll"><table><thead><tr><th>Media</th><th>Aree</th><th>Piante/ha</th><th>Ø medio</th><th>G m²/ha</th><th>V m³/ha</th><th>Al taglio</th></tr></thead><tbody>${tipiPres.map(t=>{const m=media(t);return m?`<tr><td>${TIPI[t].nome}</td><td>${m.n}</td><td>${f(m.N)}</td><td>${f(m.D,1)}</td><td>${f(m.G,1)}</td><td>${f(m.V)}</td><td>${t==='AM'?`${f(m.Nt)}/ha${m.Vt!=null&&m.V?` · ${f(100*m.Vt/m.V,0)}% massa`:''}`:'–'}</td></tr>`:`<tr><td>${TIPI[t].nome}</td><td colspan="6" class="note">inserisci raggio o superficie</td></tr>`}).join('')}</tbody></table>
   <p class="note">Media semplice delle aree, valori a ettaro sulla superficie topografica (reale × cos della pendenza). Volumi con le tavole della skill (${esc([...new Set(spList(L).map(s=>tavSp(L,s.nome)).filter(Boolean))].map(t=>TAV_NOME[t]).join(', ')||'—')}).${senzaTav(L,spList(L).map(s=>s.nome)).length?` <span class="warn">Tavola da scegliere per: ${esc(senzaTav(L,spList(L).map(s=>s.nome)).join(', '))}.</span>`:''}</p></div>`:''}
@@ -562,13 +587,13 @@ function vLav(){
 function vArea(){
  const a=S.area[U.a];if(!a||a.del)return vLav();const L=S.lav[a.lav];const T=TIPI[a.tipo];
  const sps=spList(L);if(!U.sp||!sps.some(s=>s.nome===U.sp))U.sp=sps[0]?.nome||null;if(!T.cats.some(c=>c[0]===U.cat))U.cat=T.cats[0][0];
- const tabs=[['conta','Conta'],['tab','Tabella'],['alt',conAltezze(a)?'Altezze':'Curva'],['dati','Dati area']];
+ const tabs=isConf(a.tipo)?[['conta','Conta'],['tab','Elenco'],['dati','Dati area']]:[['conta','Conta'],['tab','Tabella'],['alt',conAltezze(a)?'Altezze':'Curva'],['dati','Dati area']];if(isConf(a.tipo)&&U.tab==='alt')U.tab='conta';
  return head(`<span class="tag ${a.tipo}">${a.tipo}</span>${esc(T.nome)} ${esc(a.n)}`,esc(L.nome)+' · classi '+clsA(a,L)+' cm',true,`<div class="stats" id="stx"></div><div id="mmx"></div>`)+`<main class="${U.mode==='del'?'mode-del':U.mode==='alt'?'mode-alt':''}" id="am">
  <div class="tabs">${tabs.map(([k,l])=>`<button data-tab="${k}" class="${U.tab===k?'on':''}">${l}</button>`).join('')}</div>
  ${U.tab==='conta'?vConta(a,L,T):U.tab==='tab'?vTab(a,L,T):U.tab==='alt'?vAlt(a,L):vDati(a,L)}</main>
  ${U.tab==='conta'?`<div class="bar"><div class="last" id="last"></div><button id="undo" class="acc" style="flex:none">Annulla</button></div>`:''}`}
 function curveMancanti(a,L){const used=[...new Set(Object.keys(a.cnt||{}).concat(U.sp?[U.sp]:[]).map(sp=>curvaGrp(gruppoDi(L,sp))))];return used.filter(cg=>!curva(L,cg))}
-function bannerCurve(a,L){const m=curveMancanti(a,L);if(!m.length)return'';
+function bannerCurve(a,L){if(isConf(a.tipo))return'';const m=curveMancanti(a,L);if(!m.length)return'';
  return`<div class="card" style="margin-top:10px;border-color:var(--paint)"><p><b>Manca la curva ipsometrica</b> per ${m.map(cg=>GRP_NOME[cg].toLowerCase()).join(' e ')}: senza curva non si cuba.</p><p class="note">${conAltezze(a)?'Misura almeno 3 altezze (modalità Altezza) oppure prendila dal cloud.':'In questo lavoro le aree di saggio e le aree modello non hanno ancora generato una curva: prendila dal cloud.'}</p><div class="row" style="margin-top:6px">${m.map(cg=>`<button class="acc" data-cloud="${cg}">Prendi dal cloud${m.length>1?' · '+GRP_NOME[cg]:''}</button>`).join('')}</div></div>`}
 function vConta(a,L,T){
  const sps=spList(L);if(!conAltezze(a)&&U.mode==='alt')U.mode='add';
@@ -576,6 +601,7 @@ function vConta(a,L,T){
  ${sps.length?`${T.cats.length>1?`<div class="seg" id="segCat">${T.cats.map(([k,l])=>`<button data-cat="${k}" class="${U.cat===k?'on':''}">${l}</button>`).join('')}</div>`:''}
  ${T.stato?`<div class="seg stato"><button data-st="p" class="${U.st==='p'?'on':''}">In piedi</button><button data-st="t" class="t ${U.st==='t'?'on':''}">Al taglio ✕</button></div>`:''}
  <div class="seg"><button data-mode="add" class="${U.mode==='add'?'on':''}">+1 Conta</button><button data-mode="del" class="${U.mode==='del'?'on':''}">−1 Togli</button>${conAltezze(a)?`<button data-mode="alt" class="${U.mode==='alt'?'on':''}">Altezza</button>`:''}</div>
+ ${isConf(a.tipo)?`<div class="seg" id="segFl"><button data-fl="v" class="${U.fv?'on':''}">V · di vertice</button><button data-fl="i" class="${U.fi?'on':''}">IND · invecchiamento indefinito</button></div>`:''}
  ${numerata(a)?`<button class="numb" id="numB"><span>Prossima pianta: n°<b id="numV">${prox(a)}</b></span><span class="note">cambia</span></button>`:''}
  ${(a.tipo==='ADS'||a.tipo==='AM')?`<div class="cepbox"><h3>Ceppaie</h3><div class="row">${a.tipo==='ADS'?`${ctr('p','Specie principali',a)}${ctr('a','Altre latifoglie',a)}`:ctr('p','Totale ceppaie',a)}</div></div>`:''}
  <div id="bannerT">${bannerTav(a,L)}</div><div id="bannerC">${bannerCurve(a,L)}</div><div id="chkC"></div><div class="row" style="margin-top:6px"><p class="note" id="hint" style="flex:3 1 200px"></p><button class="ghost" id="inp" style="flex:0 0 auto">${U.inp==='grid'?'Usa tastierino':'Usa griglia'}</button></div>
@@ -585,8 +611,16 @@ function ctr(k,lab,a){return`<div><label>${lab}</label><div class="ctr"><button 
 function vTab(a,L,T){
  const rows=cntRows(a);if(!rows.length)return'<p class="note" style="margin-top:14px">Ancora nessuna pianta contata.</p>';
  const pn=[...(a.piante||[])].sort((x,y)=>x.k-y.k);
+ if(isConf(a.tipo))return vConfTab(a,L,pn);
  const lista=pn.length?`<h3>Piante numerate (${pn.length})</h3><p class="note">Tocca una riga per correggere numero, specie o diametro.</p><div class="scroll"><table><thead><tr><th>n°</th><th>Specie</th><th>Ø cm</th></tr></thead><tbody>${pn.map(p=>`<tr><td><button class="ghost" data-en="${esc(p.id)}" style="min-height:34px;padding:2px 10px">${esc(p.k)}</button></td><td>${esc(p.sp)}</td><td>${esc(p.d)}</td></tr>`).join('')}</tbody></table></div>`:'';
  return vTabCnt(a,L,T,rows)+lista}
+function vConfTab(a,L,pn){
+ const per={};for(const p of pn)per[p.sp]=(per[p.sp]||0)+1;
+ const ks=pn.map(p=>+p.k).filter(k=>k>=0);const dop=[...new Set(ks.filter((k,i)=>ks.indexOf(k)!==i))];
+ const man=[];if(ks.length){const st=new Set(ks);for(let k=Math.min(...ks);k<=Math.max(...ks)&&man.length<30;k++)if(!st.has(k))man.push(k)}
+ return`<p class="note" style="margin-top:12px">${pn.length} piante di confine: ${Object.entries(per).map(([sp,n])=>esc(sp)+' '+n).join(', ')} · <b>${pn.filter(p=>p.v).length}</b> di vertice (V) · <b>${pn.filter(p=>p.i).length}</b> ad invecchiamento indefinito (IND).</p>
+ ${dop.length?`<p class="warn">Numeri ripetuti: ${dop.join(', ')}</p>`:''}${man.length?`<p class="warn">Numeri saltati: ${man.join(', ')}</p>`:''}
+ <p class="note">Tocca il numero per correggere numero, specie, diametro, V e IND.</p><div class="scroll"><table><thead><tr><th>n°</th><th>Specie</th><th>Ø cm</th><th>Segni</th></tr></thead><tbody>${pn.map(p=>`<tr><td><button class="ghost" data-en="${esc(p.id)}" style="min-height:34px;padding:2px 10px">${esc(p.k)}</button></td><td>${esc(p.sp)}</td><td>${esc(p.d)}</td><td><b>${segni(p).trim()||''}</b></td></tr>`).join('')}</tbody></table></div>`}
 function vTabCnt(a,L,T,rows){
  const s=stats(a);const sps=[...new Set(rows.map(r=>r.sp))];const cats=a.tipo==='AM'?[['pol_p','Poll.'],['pol_t','Poll. ✕'],['ps_p','P.s.'],['ps_t','P.s. ✕']]:T.cats;
  return sps.map(sp=>{const ds=[...new Set(rows.filter(r=>r.sp===sp).map(r=>r.d))].sort((x,y)=>x-y);const c=a.cnt[sp];const g=gruppoDi(L,sp);const t=tavSp(L,sp);const cvv=curva(L,curvaGrp(g));
@@ -604,10 +638,10 @@ function vAlt(a,L){
 function vDati(a,L){const s=(id,lab,val,typ='text',ex='')=>`<label>${lab}<input id="${id}" type="${typ}" value="${esc(val??'')}" ${ex}></label>`;const cs=controlli(a,L);
  const cls=`<label>Classi diametriche<select id="a_cls">${[1,2,5].map(c=>`<option value="${c}"${clsA(a,L)===c?' selected':''}>${c} cm${c===(+L.classe||1)?' (come il lavoro)':''}</option>`).join('')}</select></label>`;
  return`${cs.length?`<div class="card" style="margin-top:12px;border-color:var(--paint)"><b>Da controllare</b><ul class="chkl">${cs.map(c=>`<li>${esc(c.t)}</li>`).join('')}</ul></div>`:''}<div class="grid2" style="margin-top:12px">${s('a_n','Numero',a.n,'text','inputmode="numeric"')}${s('a_data','Data',a.data,'date')}${cls}
- ${LOTTO(a.tipo)?`<label>Numerazione<select id="a_num"><option value="">Senza numeri</option><option value="1"${numerata(a)?' selected':''}>Numerata</option></select></label>${s('a_supha','Superficie (ha) — vuoto = lotto',a.sup_ha,'text','inputmode="decimal"')}`
+ ${isConf(a.tipo)?'':LOTTO(a.tipo)?`<label>Numerazione<select id="a_num"><option value="">Senza numeri</option><option value="1"${numerata(a)?' selected':''}>Numerata</option></select></label>${s('a_supha','Superficie (ha) — vuoto = lotto',a.sup_ha,'text','inputmode="decimal"')}`
  :`${s('a_r','Raggio (m)',a.raggio,'text','inputmode="decimal"')}${s('a_sup','Superficie m² (se non circolare)',a.sup,'text','inputmode="decimal"')}`}
- ${s('a_pend','Pendenza (%)',a.pendenza,'text','inputmode="decimal"')}${s('a_col','Colore',a.colore)}${s('a_ril','Rilevatori',a.ril)}
- ${a.tipo==='ADS'?`${s('a_cop','Grado di copertura (%)',a.copertura,'text','inputmode="decimal"')}${L.ao?s('a_ao','Area omogenea n.',a.ao):''}${s('a_eta','Età',a.eta)}${s('a_tip','Tipologia bosco',a.tipol)}${s('a_int','Intervento',a.interv)}${s('a_esb','Metodo esbosco',a.esbosco)}${s('a_pat','Patologie',a.pat)}`:''}</div>
+ ${isConf(a.tipo)?'':s('a_pend','Pendenza (%)',a.pendenza,'text','inputmode="decimal"')}${s('a_col','Colore',a.colore)}${s('a_ril','Rilevatori',a.ril)}
+ ${a.tipo==='AM'?s('a_cop','Grado di copertura (%) — per la riassuntiva AM',a.copertura,'text','inputmode="decimal"'):''}${a.tipo==='ADS'?`${s('a_cop','Grado di copertura (%)',a.copertura,'text','inputmode="decimal"')}${L.ao?s('a_ao','Area omogenea n.',a.ao):''}${s('a_eta','Età',a.eta)}${s('a_tip','Tipologia bosco',a.tipol)}${s('a_int','Intervento',a.interv)}${s('a_esb','Metodo esbosco',a.esbosco)}${s('a_pat','Patologie',a.pat)}`:''}</div>
  <label style="margin-top:10px">Note<textarea id="a_note" rows="3">${esc(a.note||'')}</textarea></label>
  <p style="margin-top:18px"><button class="danger" id="delA">Elimina area</button></p>`}
 const AMAP={a_num:'numerata',a_n:'n',a_data:'data',a_cosa:'cosa',a_supha:'sup_ha',a_r:'raggio',a_sup:'sup',a_pend:'pendenza',a_col:'colore',a_ril:'ril',a_cop:'copertura',a_ao:'ao',a_eta:'eta',a_tip:'tipol',a_int:'interv',a_esb:'esbosco',a_pat:'pat',a_note:'note'};
@@ -617,7 +651,8 @@ function catKey(a){return a.tipo==='AM'?U.cat+'_'+U.st:U.cat}
 function cntOf(a,sp,d){const c=(a.cnt||{})[sp]||{};if(a.tipo==='AM')return{p:((c[U.cat+'_p']||{})[d]||0),t:((c[U.cat+'_t']||{})[d]||0)};return{p:((c[U.cat]||{})[d]||0)}}
 function updTally(flashD){
  const a=S.area[U.a];if(!a)return;const L=S.lav[a.lav];const s=stats(a);
- const sx=$('#stx');if(sx){const k=s.k;const vok=!s.vMiss.size;
+ const sx=$('#stx');if(sx&&isConf(a.tipo)){const pp=a.piante||[];sx.innerHTML=`<div><b>${pp.length}</b><span>piante</span></div><div><b>${pp.filter(p=>p.v).length}</b><span>di vertice (V)</span></div><div><b>${pp.filter(p=>p.i).length}</b><span>invecch. indef. (IND)</span></div><div><b>${s.N?f(dMedio(s),1):'–'}</b><span>Ø medio cm</span></div>`}
+ else if(sx){const k=s.k;const vok=!s.vMiss.size;
   sx.innerHTML=`<div><b>${s.N}</b><span>piante</span></div><div><b>${k?f(s.N*k):'–'}</b><span>piante/ha</span></div><div><b>${s.N?f(dMedio(s),1):'–'}</b><span>Ø medio cm</span></div>${LOTTO(a.tipo)?`<div><b>${f(s.G,2)}</b><span>G m² totali</span></div>`:`<div><b>${k?f(s.G*k,1):'–'}</b><span>G m²/ha</span></div>`}`+
   (a.tipo==='AM'?`<div><b>${s.N?f(100*s.Nt/s.N,0)+'%':'–'}</b><span>al taglio${vok&&s.V?' · '+f(100*s.Vt/s.V,0)+'% V':''}</span></div>`:LOTTO(a.tipo)?`<div><b>${vok&&s.N?f(s.V,1):'–'}</b><span>${vok?'V m³ totali':vMotivo(a,L)}</span></div>`:`<div><b>${k&&vok&&s.N?f(s.V*k):'–'}</b><span>${vok?'V m³/ha':vMotivo(a,L)}</span></div>`)}
  for(const el of document.querySelectorAll('[data-spn]')){const so=s.sp[el.dataset.spn];el.textContent=so?so.N:''}
@@ -632,7 +667,7 @@ function updTally(flashD){
    if(flashD!=null&&String(flashD)===d){b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash')}}}
  const h=$('#hint');if(h){const T=TIPI[a.tipo];const lab=(T.cats.find(c=>c[0]===U.cat)||[])[1]||'';
   h.innerHTML=!U.sp?'':U.mode==='alt'?`Altezza di <b>${esc(U.sp)}</b>: tocca la classe. Pallini arancioni = dove serve.<br>${(()=>{const cg=curvaGrp(gruppoDi(L,U.sp));const p=pianoAltezze(L,cg);return`Altezze nel lavoro <b>${p.h}</b>${p.bande.length?'/'+p.obiettivo:''}${p.mancano.length?` · mancano: ${p.mancano.map(b=>`<b>${b.da}–${b.a}</b>`).join(', ')} cm`:p.bande.length?' · <span class="ok">fasce tutte coperte ✓</span>':''}`})()}`:
-  numerata(a)?(U.mode==='del'?`<span class="warn">Togli</span>: tocca il diametro, poi scegli il numero della pianta di <b>${esc(U.sp)}</b>.`:`Pianta n° <b>${prox(a)}</b> · <b>${esc(U.sp)}</b> · ${esc(lab)}: tocca il diametro.`):
+  numerata(a)?(U.mode==='del'?`<span class="warn">Togli</span>: tocca il diametro, poi scegli il numero della pianta di <b>${esc(U.sp)}</b>.`:`Pianta n° <b>${prox(a)}${isConf(a.tipo)?segni({v:U.fv,i:U.fi}):''}</b> · <b>${esc(U.sp)}</b>${isConf(a.tipo)?'':' · '+esc(lab)}: tocca il diametro.${isConf(a.tipo)?' Per una pianta di vertice o ad invecchiamento indefinito tocca prima <b>V</b> o <b>IND</b> (si tolgono da soli dopo la pianta).':''}`):
   `${U.mode==='del'?'<span class="warn">Togli</span>':'Conta'}: <b>${esc(U.sp)}</b> · ${esc(lab)}${a.tipo==='AM'?' · '+(U.st==='t'?'<b>al taglio</b>':'in piedi'):''}`}
  const nv=$('#numV');if(nv)nv.textContent=prox(a);
  const mx=$('#mmx');if(mx){const html=matHtml(a,L);if(mx.dataset.h!==html){mx.dataset.h=html;mx.innerHTML=html}}
@@ -647,8 +682,10 @@ function addCount(d,delta,forza){
  if(numerata(a)){if(delta<0)return togliNum(a,L,d);
   const k=prox(a);const u=numUso(L,a.tipo,k);
   if(u&&!forza){ask(`Il n° ${k} è già usato (${TIPI[u.a.tipo].nome} ${u.a.n}: ${u.p.sp} Ø ${u.p.d}). Lo uso lo stesso?`,'Sì, usalo',()=>addCount(d,1,true));return}
-  const c=catKey(a);const r={id:uid(),k,sp:U.sp,c,d};a.piante=[...(a.piante||[]),r];a.prox=k+1;cntAdd(a,U.sp,c,d,1);
-  (undo[a.id]=undo[a.id]||[]).push({t:'np',r,txt:`n° ${k} · ${U.sp} · Ø ${d}`});put('area',a);buzz();updTally(d);return}
+  const c=catKey(a);const r={id:uid(),k,sp:U.sp,c,d,...(isConf(a.tipo)?{v:U.fv?1:0,i:U.fi?1:0}:{})};a.piante=[...(a.piante||[]),r];a.prox=k+1;cntAdd(a,U.sp,c,d,1);
+  (undo[a.id]=undo[a.id]||[]).push({t:'np',r,txt:`n° ${k}${segni(r)} · ${U.sp} · Ø ${d}`});
+  if(isConf(a.tipo)&&(U.fv||U.fi)){U.fv=U.fi=false;for(const b of document.querySelectorAll('[data-fl]'))b.classList.remove('on')}
+  put('area',a);buzz();updTally(d);return}
  const k=catKey(a);a.cnt=a.cnt||{};const c=a.cnt[U.sp]=a.cnt[U.sp]||{};const m=c[k]=c[k]||{};const cur=m[d]||0;
  if(delta<0&&!cur){toast('Nessuna pianta da togliere in Ø '+d);return}
  m[d]=cur+delta;if(!m[d])delete m[d];
@@ -695,14 +732,14 @@ function numSheet(){const a=S.area[U.a];
   const ok=()=>{const v=parseInt(i.value);if(!(v>=0)){$('#nxMsg').innerHTML='<span class="warn">Scrivi un numero intero.</span>';return}a.prox=v;put('area',a);closeSheet();updTally()};$('#nxOk').onclick=ok;i.onkeydown=e=>{if(e.key==='Enter')ok()}})}
 function editNum(id){const a=S.area[U.a];const L=S.lav[a.lav];const r=(a.piante||[]).find(p=>p.id===id);if(!r)return;
  sheet(`<h3>Pianta n° ${esc(r.k)}</h3><div class="grid2"><label>Numero<input id="enK" inputmode="numeric" value="${esc(r.k)}"></label><label>Diametro (cm)<input id="enD" inputmode="decimal" value="${esc(r.d)}"></label>
- <label style="grid-column:1/-1">Specie<select id="enS">${spList(L).map(x=>`<option${x.nome===r.sp?' selected':''}>${esc(x.nome)}</option>`).join('')}</select></label></div><p class="note" id="enMsg"></p>
+ <label style="grid-column:1/-1">Specie<select id="enS">${spList(L).map(x=>`<option${x.nome===r.sp?' selected':''}>${esc(x.nome)}</option>`).join('')}</select></label>${isConf(a.tipo)?`<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="enV" style="width:24px;min-height:24px"${r.v?' checked':''}>V · di vertice</label><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="enI" style="width:24px;min-height:24px"${r.i?' checked':''}>IND · invecchiamento indefinito</label>`:''}</div><p class="note" id="enMsg"></p>
  <div class="row" style="margin-top:12px"><button class="danger" id="enDel">Elimina</button><button id="enX">Annulla</button><button class="pri" id="enOk">Salva</button></div>`,()=>{
   $('#enX').onclick=closeSheet;
   $('#enDel').onclick=()=>{a.piante=a.piante.filter(p=>p.id!==r.id);cntAdd(a,r.sp,r.c,r.d,-1);put('area',a);closeSheet();render();toast(`Tolta la pianta n° ${r.k}`)};
   $('#enOk').onclick=()=>{const k=parseInt($('#enK').value);const d=cOf(LA(a,L),num($('#enD').value));const sp=$('#enS').value;
    if(!(k>=0)||!(d>0)){$('#enMsg').innerHTML='<span class="warn">Controlla numero e diametro.</span>';return}
    const u=numUso(L,a.tipo,k,r.id);if(u){$('#enMsg').innerHTML=`<span class="warn">Il n° ${k} è già usato (${esc(TIPI[u.a.tipo].nome)} ${esc(u.a.n)}).</span>`;return}
-   cntAdd(a,r.sp,r.c,r.d,-1);Object.assign(r,{k,d,sp});cntAdd(a,r.sp,r.c,r.d,1);put('area',a);closeSheet();render()}})}
+   cntAdd(a,r.sp,r.c,r.d,-1);Object.assign(r,{k,d,sp});if(isConf(a.tipo)){r.v=$('#enV').checked?1:0;r.i=$('#enI').checked?1:0}cntAdd(a,r.sp,r.c,r.d,1);put('area',a);closeSheet();render()}})}
 function provvSheet(){const L=S.lav[U.l]||S.lav[(S.area[U.a]||{}).lav];if(!L)return;const P=provv(L);const pa=provvAds(L);
  const draw=q=>{const ql=q.trim().toLowerCase();const ls=provvCloud(L).filter(c=>!ql||(c.nome+' '+c.fonte).toLowerCase().includes(ql)).sort((x,y)=>((y.gov===L.governo)-(x.gov===L.governo))||((y.upd||0)-(x.upd||0)));
   $('#pl').innerHTML=ls.length?ls.map(c=>`<div class="card" style="padding:0"><button class="item" data-pkp="${esc(c.key)}" style="border:0"><span><b>${f(c.v)} m³/ha</b><small>${esc(c.nome)}</small><small>${esc(c.fonte)}${c.gov?' · '+esc(c.gov):''}</small></span><span aria-hidden="true">›</span></button></div>`).join('')
@@ -742,16 +779,18 @@ function spSheet(){
  <div id="spNew" hidden class="card" style="margin-top:10px"><p>Nuova specie: <b id="spNewN"></b></p><label>Gruppo per la tavola di cubatura<select id="spG">${Object.entries(GRUPPI).map(([k,v])=>`<option value="${k}"${k==='altre'?' selected':''}>${v}</option>`).join('')}</select></label><p style="margin-top:8px"><button class="pri" id="spAdd">Aggiungi</button></p></div>
  <div class="spl" id="spl"></div><p style="margin-top:12px"><button id="spX">Chiudi</button></p>`,()=>{
   const q=$('#spQ');draw('');q.oninput=()=>draw(q.value);setTimeout(()=>q.focus(),50);$('#spX').onclick=closeSheet;
-  const add=(nome,g)=>{nome=nome.trim();if(!nome)return;L.specie=[...spList(L),{nome:nome[0].toUpperCase()+nome.slice(1),gruppo:g}];put('lav',L);U.sp=L.specie.at(-1).nome;saveUI();closeSheet();render();if(PRINC.includes(g))tavSheet(U.sp)};
+  const add=(nome,g)=>{nome=nome.trim();if(!nome)return;L.specie=[...spList(L),{nome:nome[0].toUpperCase()+nome.slice(1),gruppo:g}];put('lav',L);U.sp=L.specie.at(-1).nome;saveUI();closeSheet();render();if(PRINC.includes(g)&&!(U.v==='area'&&isConf((S.area[U.a]||{}).tipo)))tavSheet(U.sp)};
   $('#spl').onclick=e=>{const b=e.target.closest('[data-pick]');if(b)add(b.dataset.pick,b.dataset.g)};
   $('#spAdd').onclick=()=>add(q.value,$('#spG').value)})}
 
 function newAreaSheet(tipo){
  const L=S.lav[U.l];const same=areeDi(L).filter(a=>a.tipo===tipo);const prev=same.at(-1)||{};const next=Math.max(0,...same.map(a=>+a.n||0))+1;
- sheet(`<h3><span class="tag ${tipo}">${tipo}</span>Nuova ${esc(TIPI[tipo].nome.toLowerCase())}</h3>
+ sheet(`<h3><span class="tag ${tipo}">${tipo}</span>${tipo==='CONF'?'Nuovo elenco di piante di confine':'Nuova '+esc(TIPI[tipo].nome.toLowerCase())}</h3>
  <div class="grid2"><label>Numero<input id="naN" inputmode="numeric" autocomplete="off" value="${next}"></label>
- <label>Classi diametriche<select id="naCl">${[1,2,5].map(c=>`<option value="${c}"${(+prev.classe||+L.classe||1)===c?' selected':''}>${c} cm${c===(+L.classe||1)?' (come il lavoro)':''}</option>`).join('')}</select></label>
- ${LOTTO(tipo)?`<label>Numerazione<select id="naNum"><option value="">Senza numeri</option><option value="1"${prev.numerata?' selected':''}>Numerata: ogni pianta ha il suo numero</option></select></label>
+ <label>Classi diametriche<select id="naCl">${[1,2,5].map(c=>`<option value="${c}"${(+prev.classe||(tipo==='CONF'?1:+L.classe||1))===c?' selected':''}>${c} cm${c===(+L.classe||1)?' (come il lavoro)':''}</option>`).join('')}</select></label>
+ ${tipo==='CONF'?`<label>Primo numero<input id="naP" inputmode="numeric" value="${proxNum(L,tipo)}"></label>
+  <p class="note" style="grid-column:1/-1">Piante di confine del lotto: per ognuna numero, specie e diametro. Prima di toccare il diametro puoi segnare <b>V</b> (pianta di vertice) e <b>IND</b> (invecchiamento indefinito), anche tutte e due.</p>`
+ :LOTTO(tipo)?`<label>Numerazione<select id="naNum"><option value="">Senza numeri</option><option value="1"${prev.numerata?' selected':''}>Numerata: ogni pianta ha il suo numero</option></select></label>
   <label id="naPw"${prev.numerata?'':' hidden'}>Primo numero<input id="naP" inputmode="numeric" value="${proxNum(L,tipo)}"></label>
   <p class="note" style="grid-column:1/-1">${tipo==='MART'?'Segni le piante al taglio':'Segni le matricine (piante rilasciate)'} su tutto il lotto: la superficie è quella del lotto nei dati del lavoro. Nella numerata il numero parte da dove sei arrivato nelle altre ${tipo==='MART'?'martellate':'matricinature'} del lavoro.</p>`
   :`<label>Raggio (m)<input id="naR" inputmode="decimal" value="${esc(prev.raggio||'')}" placeholder="${tipo==='AD'?'o superficie in Dati area':''}"></label>`}</div>
@@ -761,7 +800,7 @@ function newAreaSheet(tipo){
   const nn=$('#naNum');if(nn)nn.onchange=()=>{$('#naPw').hidden=!nn.value};
   const ok=()=>{const n=i.value.trim();if(!n){$('#naMsg').innerHTML='<span class="warn">Scrivi il numero dell\'area.</span>';return}
    if(same.some(a=>String(a.n).trim().toLowerCase()===n.toLowerCase())){$('#naMsg').innerHTML=`<span class="warn">${esc(tipo)} ${esc(n)} esiste già in questo lavoro.</span>`;return}
-   const a={id:uid(),lav:L.id,tipo,n,data:today(),raggio:LOTTO(tipo)?'':($('#naR')?.value||''),sup:prev.sup||'',pendenza:'',colore:prev.colore||'',ril:prev.ril||'',cosa:tipo==='MART'?'taglio':'',numerata:$('#naNum')?.value||'',classe:+$('#naCl').value===(+L.classe||1)?'':+$('#naCl').value,prox:$('#naNum')?.value?(parseInt($('#naP').value)||proxNum(L,tipo)):'',piante:[],cnt:{},alt:[],cepp:{p:0,a:0}};
+   const a={id:uid(),lav:L.id,tipo,n,data:today(),raggio:LOTTO(tipo)?'':($('#naR')?.value||''),sup:prev.sup||'',pendenza:'',colore:prev.colore||'',ril:prev.ril||'',cosa:tipo==='MART'?'taglio':'',numerata:tipo==='CONF'?'1':($('#naNum')?.value||''),classe:+$('#naCl').value===(+L.classe||1)?'':+$('#naCl').value,prox:(tipo==='CONF'||$('#naNum')?.value)?(parseInt($('#naP').value)||proxNum(L,tipo)):'',piante:[],cnt:{},alt:[],cepp:{p:0,a:0}};
    put('area',a);closeSheet();go({v:'area',a:a.id,tab:'conta',mode:'add'});if(!a.raggio&&!a.sup&&!LOTTO(tipo))toast('Ricorda: raggio (o superficie) e pendenza in "Dati area"')};
   $('#naOk').onclick=ok;i.onkeydown=e=>{if(e.key==='Enter')ok()}})}
 function cloudSheet(cg){
@@ -818,6 +857,7 @@ app.addEventListener('click',async e=>{
  if(ds.sp){U.sp=ds.sp;saveUI();for(const b of document.querySelectorAll('[data-sp]'))b.classList.toggle('on',b.dataset.sp===U.sp);updTally();return}
  if(ds.cat){U.cat=ds.cat;saveUI();for(const b of document.querySelectorAll('[data-cat]'))b.classList.toggle('on',b.dataset.cat===U.cat);updTally();return}
  if(ds.st){U.st=ds.st;saveUI();for(const b of document.querySelectorAll('[data-st]'))b.classList.toggle('on',b.dataset.st===U.st);updTally();return}
+ if(ds.fl){if(ds.fl==='v')U.fv=!U.fv;else U.fi=!U.fi;for(const b of document.querySelectorAll('[data-fl]'))b.classList.toggle('on',b.dataset.fl==='v'?!!U.fv:!!U.fi);updTally();return}
  if(ds.mode){U.mode=ds.mode;saveUI();for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('on',b.dataset.mode===U.mode);$('#am').className=U.mode==='del'?'mode-del':U.mode==='alt'?'mode-alt':'';updTally();return}
  if(t.id==='inp'){U.inp=U.inp==='grid'?'pad':'grid';U.pad='';saveUI();render();return}
  if(ds.d){tapD(ds.d);return}

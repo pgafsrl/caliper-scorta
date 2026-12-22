@@ -1,5 +1,5 @@
 /* CALIPER scorta: tiene in memoria l'app per aprirla senza campo */
-const CACHE = 'caliper-d18ee62eeab7';
+const CACHE = 'caliper-1e2b456b8512';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
