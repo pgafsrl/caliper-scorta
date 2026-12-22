@@ -18,8 +18,12 @@ head = ('<link rel="manifest" href="manifest.webmanifest">\n'
         '<script>window.CALIPER_SCORTA=true</script>\n')
 assert s.count('</title>') == 1
 s = s.replace('</title>', '</title>\n' + head, 1)
-reg = ("<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js')"
-       ".then(r=>r.update()).catch(()=>{}))</script>\n</body>")
+# quando arriva una versione nuova la pagina si ricarica da sola (una volta), cosi' non serve chiudere e riaprire;
+# i dati sono gia' salvati sul telefono a ogni tocco
+reg = ("<script>if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let done=false;"
+       "navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!done){done=true;location.reload()}});"
+       "addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}));"
+       "document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})})}</script>\n</body>")
 assert s.count('</body>') == 1
 s = s.replace('</body>', reg, 1)
 out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else here / 'scorta'
